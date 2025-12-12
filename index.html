@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TicketBook — Modern Booking Frontend</title>
+  <!-- Bootstrap 5 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg-gradient-1: linear-gradient(135deg,#0f2027 0%,#203a43 50%,#2c5364 100%);
+      --card-bg: rgba(255,255,255,0.03);
+      --glass: rgba(255,255,255,0.03);
+      --accent: #6f7cff;
+      --accent-2: #00d4ff;
+      --muted: rgba(255,255,255,0.7);
+      --rounded: 12px;
+    }
+    html,body{height:100%;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;}
+    body{background: radial-gradient(circle at 10% 20%, rgba(111,124,255,0.12), transparent 8%), radial-gradient(circle at 90% 80%, rgba(0,212,255,0.06), transparent 12%), #071227; color: #e9eef8;}
+    /* Navbar */
+    .navbar-brand{font-weight:700; letter-spacing:0.2px}
+    .navbar{backdrop-filter: blur(6px); background: linear-gradient(90deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01)); border-bottom:1px solid rgba(255,255,255,0.03)}
+
+    /* Container */
+    .app-container{max-width:1150px;margin:30px auto;padding:18px}
+    .card-glass{background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02)); border-radius: var(--rounded); border: 1px solid rgba(255,255,255,0.04); box-shadow: 0 8px 24px rgba(2,6,23,0.6);}
+
+    h1,h2,h3{color:#fff}
+    .small-muted{color:var(--muted);font-size:0.92rem}
+
+    /* Seats */
+    .seat-grid{display:grid;grid-template-columns: repeat(auto-fit, minmax(46px,1fr)); gap:10px;max-width:720px}
+    .seat{height:44px; border-radius:8px; display:flex;align-items:center;justify-content:center; font-weight:600; cursor:pointer; transition:transform .14s ease, box-shadow .14s ease; user-select:none}
+    .seat:hover{transform: translateY(-4px)}
+    .seat.available{background: linear-gradient(180deg,#0f1724,#142131); border:1px solid rgba(255,255,255,0.04); color:#bcd3ff}
+    .seat.selected{background: linear-gradient(90deg,var(--accent),var(--accent-2)); box-shadow: 0 6px 18px rgba(111,124,255,0.18); color:#fff}
+    .seat.booked{background: linear-gradient(90deg,#3b3b3b,#222); color:#fff; opacity:0.85; cursor:not-allowed}
+    .seat.pending{background: linear-gradient(90deg,#ffb86b,#ffa657); color:#2f1500}
+
+    /* legend */
+    .legend .badge{margin-right:8px}
+
+    /* Buttons */
+    .btn-accent{background: linear-gradient(90deg,var(--accent),var(--accent-2)); color:#041028; font-weight:700; border:none}
+    .btn-outline-glass{border:1px solid rgba(255,255,255,0.06); color:var(--muted); background:transparent}
+
+    /* responsive tweaks */
+    @media (max-width:768px){ .seat-grid{grid-template-columns: repeat(auto-fit, minmax(40px,1fr));} .app-container{margin:18px auto;padding:12px} }
+
+    /* subtle entrance animations */
+    .fade-in{animation: fadeInUp .45s both}
+    @keyframes fadeInUp{ from{opacity:0; transform: translateY(8px)} to{opacity:1; transform:none} }
+
+    /* admin form styles */
+    .form-card{padding:18px}
+
+    footer{margin-top:28px;color:var(--muted); text-align:center}
+  </style>
+</head>
+<body>
+  <nav class="navbar navbar-expand-lg navbar-dark">
+    <div class="container app-container">
+      <a class="navbar-brand" href="#/">TicketBook</a>
+      <div class="d-flex ms-auto">
+        <a class="btn btn-sm btn-outline-glass me-2" href="#/admin">Admin</a>
+        <a class="btn btn-sm btn-accent" href="#/">Browse</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="app-container">
+    <div id="app"></div>
+    <footer>
+      <small>Designed for Modex Assessment • Frontend demo • Local persistence (no backend)</small>
+    </footer>
+  </main>
+
+  <!-- Templates (kept minimal, JS will populate) -->
+  <template id="shows-list-tpl">
+    <div class="fade-in">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h2 class="mb-0">Available Shows</h2>
+          <p class="small-muted mb-0">Choose a show and pick your seats</p>
+        </div>
+        <div>
+          <button class="btn btn-outline-glass me-2" id="refresh-shows">Refresh</button>
+          <a class="btn btn-accent" href="#/admin">Create New Show</a>
+        </div>
+      </div>
+      <div id="shows-container" class="row gy-4"></div>
+    </div>
+  </template>
+
+  <template id="admin-tpl">
+    <div class="fade-in">
+      <div class="card card-glass form-card mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h3 class="mb-0">Admin — Create Show / Slot</h3>
+          <small class="small-muted">This will persist locally (demo)</small>
+        </div>
+        <form id="create-show-form" class="row g-3">
+          <div class="col-md-5">
+            <label class="form-label">Show / Bus / Doctor Name</label>
+            <input class="form-control form-control-lg" id="show-name" required placeholder="e.g., Sunrise Cinemas — Avengers" />
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Start Time</label>
+            <input class="form-control form-control-lg" id="show-time" type="datetime-local" required />
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">Total Seats</label>
+            <input class="form-control form-control-lg" id="show-seats" type="number" min="1" value="40" required />
+          </div>
+          <div class="col-md-2 d-flex align-items-end">
+            <button class="btn btn-accent w-100" type="submit">Create Show</button>
+          </div>
+        </form>
+      </div>
+      <div id="admin-shows-list" class="row gy-3"></div>
+    </div>
+  </template>
+
+  <template id="booking-tpl">
+    <div class="fade-in">
+      <div class="d-flex align-items-start mb-3">
+        <div class="me-3">
+          <h3 id="booking-title" class="mb-0">Booking</h3>
+          <p class="small-muted mb-0" id="show-time"></p>
+        </div>
+        <div class="ms-auto text-end small-muted">
+          <div class="legend">Legend: <span class="badge bg-light text-dark">Available</span> <span class="badge bg-secondary">Booked</span> <span class="badge bg-warning text-dark">Pending</span> <span class="badge bg-primary">Selected</span></div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col-lg-8">
+          <div class="card card-glass p-3 mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <div>
+                <h5 id="show-info" class="mb-0"></h5>
+                <p class="small-muted mb-0">Seat layout</p>
+              </div>
+              <div class="small-muted">Select seats by clicking. Then Confirm.</div>
+            </div>
+            <div id="seat-grid" class="seat-grid mt-3"></div>
+          </div>
+        </div>
+        <div class="col-lg-4">
+          <div class="card card-glass p-3 mb-3">
+            <h5 class="mb-2">Your Selection</h5>
+            <p id="selected-seats" class="mb-2">None</p>
+            <div class="mb-3 d-flex gap-2">
+              <button id="confirm-booking" class="btn btn-accent flex-fill">Confirm Booking</button>
+              <button id="clear-selection" class="btn btn-outline-glass">Clear</button>
+            </div>
+            <div>
+              <h6>Booking History</h6>
+              <div id="booking-history" class="small-muted"></div>
+            </div>
+          </div>
+          <div class="card card-glass p-3">
+            <h6>Quick Actions</h6>
+            <div class="d-grid gap-2 mt-2">
+              <a id="go-back" class="btn btn-outline-glass">Back to Shows</a>
+              <button id="demo-fill" class="btn btn-outline-glass">Demo: Fill Random Booked Seats</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <!-- Main JS (single-file app: UI + mock API) -->
+  <script>
+    /* --------------------------------------------------
+       TicketBook Frontend — Enhanced UI version
+       - Single file demo using localStorage as mock backend
+       - Improved visual styles, responsive layout, animations
+       - Same functional behavior as original: PENDING->CONFIRMED simulation
+       -------------------------------------------------- */
+
+    const LOCK_KEY = 'ticket_lock_v2';
+    const SHOWS_KEY = 'ticket_shows_v2';
+    const BOOKINGS_KEY = 'ticket_bookings_v2';
+
+    // Lightweight lock using localStorage — demo only
+    async function acquireLock(retries=12, delay=80){
+      for(let i=0;i<retries;i++){
+        const now = Date.now();
+        const val = localStorage.getItem(LOCK_KEY);
+        if(!val){
+          localStorage.setItem(LOCK_KEY, JSON.stringify({ts: now}));
+          const check = JSON.parse(localStorage.getItem(LOCK_KEY));
+          if(check && check.ts === now) return true;
+        }
+        await new Promise(r=>setTimeout(r, delay));
+      }
+      return false;
+    }
+    function releaseLock(){ try{ localStorage.removeItem(LOCK_KEY); }catch(e){} }
+
+    const api = {
+      init(){ if(!localStorage.getItem(SHOWS_KEY)) localStorage.setItem(SHOWS_KEY, JSON.stringify([])); if(!localStorage.getItem(BOOKINGS_KEY)) localStorage.setItem(BOOKINGS_KEY, JSON.stringify([])); },
+      async createShow({name, startTime, totalSeats}){
+        await acquireLock();
+        try{
+          const shows = JSON.parse(localStorage.getItem(SHOWS_KEY))||[];
+          const id = 's_' + Math.random().toString(36).slice(2,9);
+          shows.push({id, name, startTime, totalSeats: Number(totalSeats)});
+          localStorage.setItem(SHOWS_KEY, JSON.stringify(shows));
+          return {ok:true, show: shows.find(s=>s.id===id)};
+        }finally{ releaseLock(); }
+      },
+      async listShows(){ markPendingExpired(); const shows = JSON.parse(localStorage.getItem(SHOWS_KEY))||[]; return {ok:true, shows}; },
+      async getShow(id){ const shows = JSON.parse(localStorage.getItem(SHOWS_KEY))||[]; const show = shows.find(s=>s.id===id); return show? {ok:true, show} : {ok:false}; },
+      async getBookings(showId){ markPendingExpired(); const all = JSON.parse(localStorage.getItem(BOOKINGS_KEY))||[]; return all.filter(b=>b.showId===showId); },
+      async bookSeats({showId, seatNumbers, user='guest'}){
+        const lockAcquired = await acquireLock(20,60);
+        if(!lockAcquired) return {ok:false, msg:'Could not acquire lock, try again'};
+        try{
+          const shows = JSON.parse(localStorage.getItem(SHOWS_KEY))||[];
+          const show = shows.find(s=>s.id===showId);
+          if(!show) return {ok:false, msg:'Show not found'};
+          const allBookings = JSON.parse(localStorage.getItem(BOOKINGS_KEY))||[];
+          const occupied = new Set();
+          allBookings.forEach(b=>{ if(b.showId===showId && (b.status==='CONFIRMED' || b.status==='PENDING')) b.seats.forEach(s=>occupied.add(s)); });
+          for(const s of seatNumbers){ if(occupied.has(s)) return {ok:false, msg:'Seat '+s+' already taken'}; }
+          const bookingId = 'b_' + Math.random().toString(36).slice(2,9);
+          const createdAt = Date.now();
+          const booking = {id: bookingId, showId, seats: seatNumbers, user, status:'PENDING', createdAt};
+          allBookings.push(booking);
+          localStorage.setItem(BOOKINGS_KEY, JSON.stringify(allBookings));
+          simulateConfirmation(bookingId);
+          return {ok:true, booking};
+        }finally{ releaseLock(); }
+      }
+    };
+
+    function simulateConfirmation(bookingId){
+      const delay = 800 + Math.floor(Math.random()*4200);
+      setTimeout(()=>{
+        const all = JSON.parse(localStorage.getItem(BOOKINGS_KEY))||[];
+        const b = all.find(x=>x.id===bookingId); if(!b || b.status!=='PENDING') return;
+        acquireLock(10,50).then(acq=>{ if(!acq) return; try{
+          const bookings = JSON.parse(localStorage.getItem(BOOKINGS_KEY))||[];
+          const occupied = new Set();
+          bookings.forEach(bb=>{ if(bb.showId===b.showId && bb.id!==b.id && (bb.status==='CONFIRMED' || bb.status==='PENDING')) bb.seats.forEach(s=>occupied.add(s)); });
+          for(const s of b.seats){ if(occupied.has(s)){ b.status='FAILED'; b.updatedAt=Date.now(); const idx = bookings.findIndex(x=>x.id===b.id); if(idx>-1) bookings[idx]=b; localStorage.setItem(BOOKINGS_KEY, JSON.stringify(bookings)); releaseLock(); return; }}
+          b.status='CONFIRMED'; b.updatedAt=Date.now(); const idx = bookings.findIndex(x=>x.id===b.id); if(idx>-1) bookings[idx]=b; localStorage.setItem(BOOKINGS_KEY, JSON.stringify(bookings));
+        }finally{ releaseLock(); } });
+      }, delay);
+    }
+
+    function markPendingExpired(){
+      const all = JSON.parse(localStorage.getItem(BOOKINGS_KEY))||[]; let changed=false; const now=Date.now();
+      for(const b of all){ if(b.status==='PENDING' && (now - b.createdAt) > 120000){ b.status='FAILED'; b.updatedAt=now; changed=true; }}
+      if(changed) localStorage.setItem(BOOKINGS_KEY, JSON.stringify(all));
+    }
+
+    // Init
+    api.init();
+
+    // Router
+    window.addEventListener('hashchange', router);
+    document.addEventListener('DOMContentLoaded', ()=>{ router(); setInterval(()=>{ if(location.hash.startsWith('#/booking/')) renderBookingPage(getIdFromHash()); }, 1800); });
+    function router(){ const hash = location.hash || '#/'; if(hash==='#/admin') return renderAdmin(); if(hash.startsWith('#/booking/')) return renderBookingPage(getIdFromHash()); return renderShowsList(); }
+    function getIdFromHash(){ return location.hash.split('/').pop(); }
+
+    /* ------------------ Render Shows List ------------------ */
+    async function renderShowsList(){
+      const tpl = document.getElementById('shows-list-tpl').content.cloneNode(true);
+      const container = tpl.getElementById('shows-container');
+      const res = await api.listShows();
+      const shows = res.shows.sort((a,b)=> new Date(a.startTime)-new Date(b.startTime));
+      if(shows.length===0){ container.innerHTML = '<div class="col-12">No shows yet. Admin can create shows <a href="#/admin">here</a>.</div>'; }
+      for(const s of shows){
+        const col = document.createElement('div'); col.className='col-md-6 col-lg-4';
+        const card = document.createElement('div'); card.className='card card-glass h-100 p-3';
+        const start = new Date(s.startTime);
+        card.innerHTML = `<div class="d-flex w-100 justify-content-between align-items-start mb-2"><div><h5 class="mb-1">${escapeHtml(s.name)}</h5><div class="small-muted">${start.toLocaleString()}</div></div><div><span class=\"badge bg-light text-dark\">Seats ${s.totalSeats}</span></div></div>
+          <p class="small-muted mb-3">Quick actions</p>
+          <div class=\"d-flex gap-2\"> <a class=\"btn btn-sm btn-accent\" href=\"#/booking/${s.id}\">Book Seats</a><button class=\"btn btn-sm btn-outline-glass\" data-id=\"${s.id}\" onclick=\"demoFillBooked(this)\">Demo Book</button></div>`;
+        col.appendChild(card); container.appendChild(col);
+      }
+      const app = document.getElementById('app'); app.innerHTML=''; app.appendChild(tpl);
+      document.getElementById('refresh-shows').addEventListener('click', renderShowsList);
+    }
+
+    window.demoFillBooked = async function(btn){ const id = btn.dataset.id; const showR = await api.getShow(id); if(!showR.ok) return alert('Show not found'); const show = showR.show; // random fill ~10% seats
+      const total = show.totalSeats; const toFill = Math.max(1, Math.floor(total * 0.12)); const picks = new Set(); while(picks.size<toFill){ picks.add(Math.floor(1+Math.random()*total)); }
+      // create confirmed bookings directly by manipulating storage (demo)
+      const all = JSON.parse(localStorage.getItem(BOOKINGS_KEY))||[];
+      all.push({id:'b_demo_'+Date.now(), showId:id, seats:Array.from(picks), user:'demo', status:'CONFIRMED', createdAt:Date.now()});
+      localStorage.setItem(BOOKINGS_KEY, JSON.stringify(all)); alert('Demo booked '+picks.size+' seats'); renderShowsList(); };
+
+    /* ------------------ Render Admin ------------------ */
+    async function renderAdmin(){ const tpl = document.getElementById('admin-tpl').content.cloneNode(true); document.getElementById('app').innerHTML=''; document.getElementById('app').appendChild(tpl);
+      document.getElementById('create-show-form').addEventListener('submit', async (e)=>{ e.preventDefault(); const name=document.getElementById('show-name').value.trim(); const startTime=document.getElementById('show-time').value; const seats=document.getElementById('show-seats').value; if(!name||!startTime||!seats) return alert('Please fill all fields'); const r=await api.createShow({name,startTime,totalSeats:seats}); if(r.ok){ alert('Show created'); renderAdmin(); } else alert('Error'); });
+      const shows=(await api.listShows()).shows; const list = document.getElementById('admin-shows-list'); list.innerHTML=''; for(const s of shows){ const col = document.createElement('div'); col.className='col-md-6'; col.innerHTML = `<div class=\"card card-glass p-3\"><div class=\"d-flex justify-content-between\"><div><strong>${escapeHtml(s.name)}</strong><div class=\"small-muted\">${new Date(s.startTime).toLocaleString()}</div></div><div class=\"text-end\"><div class=\"small-muted\">Seats ${s.totalSeats}</div><a href=\"#/booking/${s.id}\" class=\"btn btn-sm btn-accent mt-2\">Open</a></div></div></div>`; list.appendChild(col);} }
+
+    /* ------------------ Render Booking Page ------------------ */
+    async function renderBookingPage(showId){ const tpl = document.getElementById('booking-tpl').content.cloneNode(true); document.getElementById('app').innerHTML=''; document.getElementById('app').appendChild(tpl);
+      const showRes = await api.getShow(showId); if(!showRes.ok){ document.getElementById('app').innerHTML='<div class="alert alert-danger">Show not found</div>'; return; }
+      const show = showRes.show; document.getElementById('booking-title').innerText = 'Booking — ' + show.name; document.getElementById('show-info').innerText = show.name + ' • '+show.totalSeats+' seats'; document.getElementById('show-time').innerText = new Date(show.startTime).toLocaleString();
+      const seatGrid = document.getElementById('seat-grid'); seatGrid.innerHTML=''; const bookings = await api.getBookings(showId);
+      const seatStatus = Array(show.totalSeats+1).fill('available'); for(const b of bookings){ if(b.status==='CONFIRMED') b.seats.forEach(s=>seatStatus[s]='booked'); if(b.status==='PENDING') b.seats.forEach(s=>seatStatus[s]='pending'); }
+      // render seats in rows of 8 visually
+      const cols = Math.min(8, Math.max(4, Math.floor(Math.sqrt(show.totalSeats))));
+      const selected = new Set(); document.getElementById('selected-seats').innerText='None';
+      for(let i=1;i<=show.totalSeats;i++){ const div = document.createElement('div'); div.className='seat '+seatStatus[i]; div.innerText=i; div.dataset.seat=i; if(seatStatus[i]!=='booked') div.addEventListener('click', ()=> toggleSelect(div)); seatGrid.appendChild(div); }
+
+      document.getElementById('confirm-booking').addEventListener('click', async ()=>{ if(selected.size===0) return alert('Select seats first'); const arr = Array.from(selected).map(x=>Number(x)); const r = await api.bookSeats({showId, seatNumbers:arr, user:'guest'}); if(r.ok){ showToast('Booking created — status PENDING'); selected.clear(); renderBookingPage(showId); } else showToast('Booking failed: '+r.msg); });
+      document.getElementById('clear-selection').addEventListener('click', ()=>{ selected.clear(); document.getElementById('selected-seats').innerText='None'; document.querySelectorAll('.seat.selected').forEach(el=>el.classList.remove('selected')); });
+      document.getElementById('go-back').addEventListener('click', ()=> location.hash='#/'); document.getElementById('demo-fill').addEventListener('click', ()=> window.demoFillBooked({dataset:{id:showId}}));
+
+      // booking history (local)
+      const historyDiv = document.getElementById('booking-history'); historyDiv.innerHTML=''; const myBookings = bookings.filter(b=>b.user==='guest'); if(myBookings.length===0) historyDiv.innerHTML='<div class="small-muted">No bookings yet.</div>'; else{ for(const b of myBookings.slice().reverse()){ const el = document.createElement('div'); el.className='mb-2'; el.innerHTML = `<div class=\"d-flex justify-content-between\"><div>Seats: ${b.seats.join(', ')}</div><div><span class=\"badge ${b.status==='CONFIRMED' ? 'bg-success' : (b.status==='PENDING' ? 'bg-warning text-dark' : 'bg-danger')}\">${b.status}</span></div></div><small class=\"text-muted\">${new Date(b.createdAt).toLocaleString()}</small>`; historyDiv.appendChild(el);} }
+
+      function toggleSelect(el){ const s = el.dataset.seat; if(el.classList.contains('selected')){ el.classList.remove('selected'); selected.delete(s); } else { el.classList.add('selected'); selected.add(s); } document.getElementById('selected-seats').innerText = selected.size? Array.from(selected).join(', ') : 'None'; }
+    }
+
+    // small util
+    function escapeHtml(s){ return String(s).replace(/[&<>"]+/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+    function showToast(msg){ // simple in-page toast
+      const el = document.createElement('div'); el.style.position='fixed'; el.style.right='20px'; el.style.bottom='20px'; el.style.background='rgba(10,12,20,0.92)'; el.style.padding='12px 16px'; el.style.borderRadius='10px'; el.style.boxShadow='0 8px 20px rgba(2,6,23,0.7)'; el.style.color='#fff'; el.style.zIndex=9999; el.innerText = msg; document.body.appendChild(el); setTimeout(()=> el.style.opacity='0',2200); setTimeout(()=> el.remove(),2600);
+    }
+
+  </script>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
